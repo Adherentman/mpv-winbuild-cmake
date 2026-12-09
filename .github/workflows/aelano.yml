@@ -1,0 +1,121 @@
+name: Aelano libmpv
+
+defaults:
+  run:
+    shell: bash
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to create (empty = artifacts only)'
+        required: false
+        type: string
+
+env:
+  CMAKE_COMMON: -DTARGET_ARCH=x86_64-w64-mingw32 -DCOMPILER_TOOLCHAIN=clang -DSINGLE_SOURCE_LOCATION=src_packages
+
+jobs:
+  toolchain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    container:
+      image: docker://ghcr.io/shinchiro/archlinux:latest
+    steps:
+      - name: Setup git config
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global --add safe.directory $PWD
+      - uses: actions/checkout@v4
+      - name: Restore toolchain
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            clang_root
+            build_x86_64
+          key: aelano-toolchain-${{ hashFiles('packages/llvm*.cmake', 'toolchain/**', 'CMakeLists.txt') }}
+      - name: Build LLVM, Rust and mingw toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cmake $CMAKE_COMMON -DCMAKE_INSTALL_PREFIX=$PWD/clang_root -DMINGW_INSTALL_PREFIX=$PWD/build_x86_64/x86_64-w64-mingw32 -DSINGLE_SOURCE_LOCATION=$PWD/src_packages -DRUSTUP_LOCATION=$PWD/clang_root/install_rustup -G Ninja -B build_x86_64 -S $PWD
+          ninja -C build_x86_64 llvm
+          ninja -C build_x86_64 rustup
+          ninja -C build_x86_64 cargo-clean
+          ninja -C build_x86_64 llvm-clang
+          rm -rf build_x86_64/{toolchain,packages} src_packages || true
+      - name: Save toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            clang_root
+            build_x86_64
+          key: aelano-toolchain-${{ hashFiles('packages/llvm*.cmake', 'toolchain/**', 'CMakeLists.txt') }}
+
+  libmpv:
+    needs: toolchain
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    container:
+      image: docker://ghcr.io/shinchiro/archlinux:latest
+    steps:
+      - name: Setup git config
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+      - name: Restore toolchain
+        uses: actions/cache/restore@v4
+        with:
+          fail-on-cache-miss: true
+          path: |
+            clang_root
+            build_x86_64
+          key: aelano-toolchain-${{ hashFiles('packages/llvm*.cmake', 'toolchain/**', 'CMakeLists.txt') }}
+      - name: Build mpv
+        run: |
+          cmake $CMAKE_COMMON -DCMAKE_INSTALL_PREFIX=$PWD/clang_root -DMINGW_INSTALL_PREFIX=$PWD/build_x86_64/x86_64-w64-mingw32 -DSINGLE_SOURCE_LOCATION=$PWD/src_packages -DRUSTUP_LOCATION=$PWD/clang_root/install_rustup -DENABLE_CCACHE=OFF -DCLANG_PACKAGES_LTO=ON -G Ninja --fresh -B build_x86_64 -S $PWD
+          ninja -C build_x86_64 download || true
+          ninja -C build_x86_64 update
+          ninja -C build_x86_64 llvm-copy-builtin
+          ninja -C build_x86_64 mpv
+      - name: Verify sources
+        run: |
+          git -C src_packages/mpv log -1 --format='mpv %H' | tee versions.txt
+          git -C src_packages/ffmpeg log -1 --format='ffmpeg %H' | tee -a versions.txt
+          grep -q "Keep the frame covering an exact A/V seek" src_packages/mpv/player/video.c
+          for d in src_packages/*/; do [ -d "$d/.git" ] && echo "$(basename $d) $(git -C $d rev-parse HEAD)"; done | sort > all-sources.txt
+      - name: Package
+        run: |
+          mkdir -p release
+          ninja -C build_x86_64 mpv-packaging
+          mv build_x86_64/mpv-dev-*.7z release/
+          cp versions.txt all-sources.txt release/
+          cd release && md5sum *.7z > md5.txt && sha256sum *.7z > sha256.txt && cat md5.txt
+      - name: Collect logs
+        if: failure()
+        run: |
+          mkdir -p logs
+          cp -fr $(find build_x86_64 -type f -iname "*-*.log" -or -wholename "*/ffbuild/config.log" -or -wholename "*/meson-logs/meson-log.txt") logs || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: logs
+          path: logs
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-x86_64
+          path: release
+      - name: Release
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pacman -Sy --noconfirm github-cli >/dev/null 2>&1 || true
+          gh release create "${{ inputs.release_tag }}" release/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "${{ inputs.release_tag }}" --notes "LGPL libmpv x86_64: mpv v0.42.0 + mpv-player/mpv#18650. See AELANO.md."
