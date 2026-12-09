@@ -120,4 +120,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pacman -Sy --noconfirm github-cli >/dev/null 2>&1 || true
+          pacman -Sy --noconfirm --needed github-cli
           gh release create "${{ inputs.release_tag }}" release/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "${{ inputs.release_tag }}" --notes "LGPL libmpv x86_64: mpv v0.42.0 + mpv-player/mpv#18650. See AELANO.md."
