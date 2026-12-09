@@ -15,7 +15,6 @@ ExternalProject_Add(ffmpeg
         libvpl
         libxml2
         libplacebo
-        shaderc
         dav1d
         mbedtls
     GIT_REPOSITORY https://github.com/FFmpeg/FFmpeg.git
@@ -93,7 +92,6 @@ ExternalProject_Add(ffmpeg
         --enable-libsoxr
         --enable-libspeex
         --enable-libmysofa
-        --enable-libshaderc
         --enable-libfribidi
         --enable-libfreetype
 
