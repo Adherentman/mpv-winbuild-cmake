@@ -19,6 +19,7 @@ ExternalProject_Add(mpv
     # Aelano: pin to v0.42.0 and apply mpv-player/mpv#18650.
     GIT_TAG b0841e8c4d156b8403dc1876c4cbd9011eb583f3
     PATCH_COMMAND ${EXEC} git apply ${CMAKE_CURRENT_SOURCE_DIR}/aelano-mpv-retain-covering-frame.patch
+          COMMAND ${EXEC} bash -c "git -C <SOURCE_DIR> diff > ${CMAKE_BINARY_DIR}/aelano-applied.diff"
     UPDATE_COMMAND ""
     # Aelano: LGPL libmpv, matching media-kit/libmpv-win32-video-build.
     CONFIGURE_COMMAND ${EXEC} CONF=1 meson setup <BINARY_DIR> <SOURCE_DIR>
