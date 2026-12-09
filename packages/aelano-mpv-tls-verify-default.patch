@@ -1,0 +1,14 @@
+diff --git a/stream/network.c b/stream/network.c
+index 0087d38..2be3b09 100644
+--- a/stream/network.c
++++ b/stream/network.c
+@@ -52,7 +52,8 @@ const struct m_sub_options mp_network_conf = {
+         .useragent = "libmpv",
+         .timeout = 60,
+ #if HAVE_LIBCURL || LIBAVFORMAT_VERSION_MAJOR >= 63
+-        .tls_verify = true,
++        // Aelano: keep mpv 0.36 behavior; the FFmpeg TLS backend has no CA store on Windows.
++        .tls_verify = false,
+ #endif
+     },
+ };

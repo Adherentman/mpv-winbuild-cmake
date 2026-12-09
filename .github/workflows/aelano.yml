@@ -91,6 +91,8 @@ jobs:
           # step ran and that the patch applies to the exact source that was built.
           grep -q "Keep the frame covering an exact A/V seek" build_x86_64/aelano-applied.diff
           git -C src_packages/mpv apply --check "$PWD/packages/aelano-mpv-retain-covering-frame.patch"
+          grep -q "Aelano: keep mpv 0.36 behavior" build_x86_64/aelano-applied.diff
+          git -C src_packages/mpv apply --check "$PWD/packages/aelano-mpv-tls-verify-default.patch"
           for d in src_packages/*/; do [ -d "$d/.git" ] && echo "$(basename $d) $(git -C $d rev-parse HEAD)"; done | sort > all-sources.txt
       - name: Package
         run: |
